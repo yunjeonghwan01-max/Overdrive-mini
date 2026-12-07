@@ -814,7 +814,7 @@ function update(rdt){
   const dt=rdt*ts;
   G.trauma=Math.max(0,G.trauma-rdt*1.6);G.flash=Math.max(0,G.flash-rdt*2.5);
   if(state==='dead'){
-    G.deathT+=rdt;updParts(dt);compact(parts);compact(rings);
+    G.deathT+=rdt;updParts(dt);finish();
     if(G.deathT>1.6&&!G.overShown){G.overShown=true;showOver()}
     return;
   }
@@ -879,7 +879,7 @@ function render(rdt){
   for(const m of marks){
     const p=1-m.t/m.max,r=E[m.type].r+8;
     ctx.strokeStyle=`rgba(255,80,120,${0.25+p*0.6})`;ctx.lineWidth=2;
-    ctx.beginPath();ctx.arc(m.x,m.y,r*(1.6-p*0.6),0,TAU);ctx.stroke();
+    ctx.beginPath();ctx.arc(m.x,m.y,Math.max(0.1,r*(1.6-p*0.6)),0,TAU);ctx.stroke();
     ctx.beginPath();ctx.moveTo(m.x-5,m.y-5);ctx.lineTo(m.x+5,m.y+5);ctx.moveTo(m.x+5,m.y-5);ctx.lineTo(m.x-5,m.y+5);ctx.stroke();
   }
   ctx.globalCompositeOperation='lighter';
@@ -921,7 +921,7 @@ function render(rdt){
   // enemy bullets
   for(const b of bullets){ctx.fillStyle='rgba(255,70,150,.55)';ctx.beginPath();ctx.arc(b.x,b.y,b.r+4,0,TAU);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(b.x,b.y,b.r*0.5,0,TAU);ctx.fill()}
   // ghosts
-  for(const g of ghosts){ctx.fillStyle=rgba(g.c,0.45*g.t/0.22);ctx.beginPath();ctx.arc(g.x,g.y,g.r*(0.6+0.4*g.t/0.22),0,TAU);ctx.fill()}
+  for(const g of ghosts){ctx.fillStyle=rgba(g.c,0.45*g.t/0.22);ctx.beginPath();ctx.arc(g.x,g.y,Math.max(0.1,g.r*(0.6+0.4*g.t/0.22)),0,TAU);ctx.fill()}
   // player
   if(state==='play'||state==='levelup'||state==='pause'){
     const pr=P.r,glow=pr*(G.od?5:2.6+heat);
@@ -971,7 +971,7 @@ function render(rdt){
     else{ctx.fillStyle=p.col;const z=p.size*(0.5+a);ctx.fillRect(p.x-z/2,p.y-z/2,z,z)}
   }
   ctx.globalAlpha=1;
-  for(const r of rings){const p=r.t/r.life,e=1-(1-p)*(1-p);ctx.strokeStyle=`rgba(${r.c},${1-p})`;ctx.lineWidth=Math.max(1,r.w*(1-p));ctx.beginPath();ctx.arc(r.x,r.y,lerp(r.r0,r.r1,e),0,TAU);ctx.stroke()}
+  for(const r of rings){const p=r.t/r.life,e=1-(1-p)*(1-p);ctx.strokeStyle=`rgba(${r.c},${1-p})`;ctx.lineWidth=Math.max(1,r.w*(1-p));ctx.beginPath();ctx.arc(r.x,r.y,Math.max(0.1,lerp(r.r0,r.r1,e)),0,TAU);ctx.stroke()}
   ctx.strokeStyle='#bfe9ff';ctx.lineWidth=2.5;
   for(const b of bolts){ctx.globalAlpha=b.t/0.16;ctx.beginPath();ctx.moveTo(b.ax,b.ay);for(let i=1;i<6;i++){const t=i/6;ctx.lineTo(lerp(b.ax,b.bx,t)+rnd(-10,10),lerp(b.ay,b.by,t)+rnd(-10,10))}ctx.lineTo(b.bx,b.by);ctx.stroke()}
   ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
