@@ -279,12 +279,12 @@ const ICON={
   heal:'<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/><path d="M12 9v6M9 12h6"/>'
 };
 const MODS=[
-  {id:'chain',nm:'연쇄 폭발',max:4,w:1.2,ds:l=>`처치한 적이 ${[25,45,65,85][l-1]}% 확률로 폭발한다. 폭발로 죽은 적도 터진다.`},
-  {id:'arc',nm:'번개 사슬',max:4,w:1.1,ds:l=>`처치 시 ${25+15*l}% 확률로 번개가 주변 적 ${l+1}명에게 튄다.`},
+  {id:'chain',nm:'연쇄 폭발',max:4,w:1.2,ds:l=>`돌진으로 처치한 적이 ${[25,45,65,85][l-1]}% 확률로 폭발한다. 그 폭발로 죽은 적도 터진다.`},
+  {id:'arc',nm:'번개 사슬',max:4,w:1.1,ds:l=>`돌진으로 처치하면 ${25+15*l}% 확률로 번개가 주변 적 ${l+1}명에게 튄다.`},
   {id:'shock',nm:'착지 충격파',max:4,w:1,ds:l=>`돌진이 끝나는 지점에 충격파 (반경 ${80+l*25}, 피해 ${1+l}).`},
   {id:'trail',nm:'잔상 칼날',max:3,w:1,ds:l=>`돌진 궤적이 ${(0.3+l*0.25).toFixed(2)}초 동안 남아 닿는 적을 벤다.`},
-  {id:'orbit',nm:'궤도 칼날',max:4,w:1,ds:l=>`칼날 ${l}개가 주위를 돌며 적을 썬다.`},
-  {id:'shard',nm:'파편 산탄',max:4,w:1,ds:l=>`처치 시 관통 파편 ${l+1}개가 사방으로 튄다.`},
+  {id:'orbit',nm:'궤도 칼날',max:4,w:1,ds:l=>`돌진하는 동안 칼날 ${l}개가 주위를 돌며 적을 썬다.`},
+  {id:'shard',nm:'파편 산탄',max:4,w:1,ds:l=>`돌진으로 처치하면 관통 파편 ${l+1}개가 사방으로 튄다.`},
   {id:'charge',nm:'예비 엔진',max:3,w:0.9,ds:l=>`돌진 충전 +1 (총 ${2+l}), 재충전 ${12*l}% 빨라짐.`},
   {id:'reach',nm:'추진기',max:3,w:0.9,ds:l=>`돌진 거리 +${20*l}%, 이동 속도 +${8*l}%.`},
   {id:'momentum',nm:'관성',max:3,w:0.9,ds:l=>`DRIVE 냉각 -${18*l}%, 콤보 유지 시간 +${(0.3*l).toFixed(1)}초.`},
@@ -383,10 +383,10 @@ function newGame(){
     level:1,xp:0,xpNeed:needXP(1),pendingLv:0,mods:{},hp:3,maxHp:3,idleT:0,cooling:false,budget:3,
     nextRing:20,nextBoss:120,bossWarned:false,bossN:0,boss:null,trauma:0,flash:0,flashC:'255,255,255',
     hitstop:0,slow:1,slowT:0,hist:[],histT:0,chains:{},cidN:0,deathT:0,overShown:false,dashes:0,
-    frost:{on:false,x:0,y:0,lvl:0,stun:0,t:0,near:0,r:26,kx:0,ky:0},shield:1};
+    frost:{on:false,x:0,y:0,lvl:0,stun:0,t:0,near:0,r:26,kx:0,ky:0},shield:1,dashCids:new Set()};
   HEAL.nm=EXP.heat?'예비 연료':'응급 냉각수';
   if(EXP.heat){G.drive=40;G.gear=1}
-  P={x:0,y:0,vx:0,vy:0,r:13,face:0,mx:0,my:0,dashT:0,dashA:0,charges:2,re:0,dashHit:new Set(),dashKills:0,qT:0,qA:undefined,inv:1,refundFx:0,emptyFx:0,overheat:0};
+  P={x:0,y:0,vx:0,vy:0,r:13,face:0,mx:0,my:0,dashT:0,dashA:0,charges:2,re:0,dashHit:new Set(),dashKills:0,qT:0,qA:undefined,inv:1,refundFx:0,emptyFx:0,overheat:0,orbT:0};
   enemies=[];bullets=[];shots=[];gems=[];parts=[];rings=[];fxq=[];marks=[];trails=[];bolts=[];ghosts=[];texts=[];
   dctx.clearRect(0,0,DEC.width,DEC.height);
   cam.x=0;cam.y=0;cam.z=1.15;
@@ -425,6 +425,8 @@ function dmgE(e,d,src,kx,ky,kb,cid){
 }
 function killE(e,src,cid){
   e.dead=true;const d=e.d;G.kills++;
+  const fromDash=src==='dash'||src==='body'||(!!cid&&G.dashCids.has(cid));
+  const nc=()=>{const c=++G.cidN;if(fromDash)G.dashCids.add(c);return c};
   if(src!=='self'){
     G.combo++;G.comboT=S.comboWin;G.comboPop=1;G.idleT=0;
     if(G.combo>G.maxCombo)G.maxCombo=G.combo;
@@ -443,13 +445,15 @@ function killE(e,src,cid){
   shake(d.heavy?0.25:0.035);
   sfx.kill(G.combo);
   if(cid){const n=G.chains[cid]=(G.chains[cid]||0)+1;if(n===10||n===25||n===50||n===100)callout(`CHAIN ×${n}`,'연쇄 반응','200,255,80',1)}
-  if(e.type==='volat')fxq.push({t:0.06,kind:'boom',x:e.x,y:e.y,r:125,dmg:6,cid:cid||++G.cidN,big:true});
+  if(e.type==='volat')fxq.push({t:0.06,kind:'boom',x:e.x,y:e.y,r:125,dmg:6,cid:cid||nc(),big:true});
   if(e.type==='split')for(let i=0;i<3;i++){const a=i*TAU/3+Math.random(),s=mkEnemy('swarm',e.x+Math.cos(a)*12,e.y+Math.sin(a)*12);s.kx=Math.cos(a)*380;s.ky=Math.sin(a)*380;enemies.push(s)}
   if(d.boss)bossDie(e);
   const m=G.mods;
-  if(m.chain&&Math.random()<[0,.25,.45,.65,.85][m.chain])fxq.push({t:0.09,kind:'boom',x:e.x,y:e.y,r:70+m.chain*12,dmg:2+m.chain*0.5,cid:cid||++G.cidN});
-  if(m.arc&&Math.random()<0.25+0.15*m.arc)fxq.push({t:0.05,kind:'arc',x:e.x,y:e.y,n:1+m.arc,cid:cid||++G.cidN});
-  if(m.shard){const n=1+m.shard,a0=Math.random()*TAU;for(let i=0;i<n;i++){const a=a0+i*TAU/n;shots.push({x:e.x,y:e.y,vx:Math.cos(a)*720,vy:Math.sin(a)*720,t:0.45,dmg:1.5,pierce:2,hit:[],dead:false})}}
+  if(fromDash){
+  if(m.chain&&Math.random()<[0,.25,.45,.65,.85][m.chain])fxq.push({t:0.09,kind:'boom',x:e.x,y:e.y,r:70+m.chain*12,dmg:2+m.chain*0.5,cid:cid||nc()});
+  if(m.arc&&Math.random()<0.25+0.15*m.arc)fxq.push({t:0.05,kind:'arc',x:e.x,y:e.y,n:1+m.arc,cid:cid||nc()});
+  if(m.shard){const n=1+m.shard,a0=Math.random()*TAU;for(let i=0;i<n;i++){const a=a0+i*TAU/n;shots.push({x:e.x,y:e.y,vx:Math.cos(a)*720,vy:Math.sin(a)*720,t:0.45,dmg:1.5,pierce:2,hit:[],cid:cid||nc(),dead:false})}}
+  }
 }
 function blast(x,y,r,dmg,src,cid,kb){
   const list=gQuery(x,y,r+60,[]);
@@ -487,19 +491,21 @@ function endOD(){
 function playerHit(){
   if(P.inv>0||G.od||P.dashT>0||state!=='play')return;
   P.inv=1.5;G.hitstop=0.1;shake(1);G.flash=0.8;G.flashC='255,40,40';G.combo=0;G.comboT=0;
-  let dead=false;
+  let dead=false,knock=true;
   if(EXP.heat){
     if(G.drive<25){
-      if(G.shield>0){G.shield=0;P.inv=2;vent(P.x,P.y,320,'200,240,255');callout('비상 방열','즉사 1회 방지 — OVERDRIVE로 재충전','200,240,255',1.3)}
+      if(G.shield>0){G.shield=0;P.inv=0.8;knock=false;ring(P.x,P.y,P.r,90,0.3,'200,240,255',8);callout('비상 방열','즉사 1회 방지 — 0.8초 안에 빠져나가라','200,240,255',1.1)}
       else dead=true;
     }
     else{const g=Math.min(3,Math.floor(G.drive/25));G.drive=g*25-12;callout('GEAR DOWN',g===1?'GEAR 0 — 다음 피격은 즉사':`GEAR ${g-1}로 추락`,'255,90,90',0.9)}
   }else{G.hp--;G.drive=Math.max(floorD(),G.drive-22);dead=G.hp<=0}
   sfx.hurt();
+  if(knock){
   gQuery(P.x,P.y,200,QD);
   for(const e of QD){if(e.dead)continue;const dx=e.x-P.x,dy=e.y-P.y,d=Math.hypot(dx,dy)||1;if(d<200){const f=(1-d/200)*(e.d.heavy?300:950);e.kx+=dx/d*f;e.ky+=dy/d*f}}
   for(const b of bullets)if(Math.hypot(b.x-P.x,b.y-P.y)<170)b.dead=true;
-  ring(P.x,P.y,10,200,0.4,'255,60,60',10);burst(P.x,P.y,'#ff4040',30,400);
+  ring(P.x,P.y,10,200,0.4,'255,60,60',10);}
+  burst(P.x,P.y,'#ff4040',30,400);
   if(dead)die();
 }
 function die(){
@@ -695,17 +701,17 @@ function updShots(dt){
     gQuery(s.x,s.y,40,QF);
     for(const e of QF){
       if(e.dead||s.hit.includes(e))continue;
-      if(Math.hypot(e.x-s.x,e.y-s.y)<e.r+6){s.hit.push(e);dmgE(e,s.dmg,'shard',s.vx/720,s.vy/720,0.6);if(--s.pierce<=0){s.dead=true;break}}
+      if(Math.hypot(e.x-s.x,e.y-s.y)<e.r+6){s.hit.push(e);dmgE(e,s.dmg,'shard',s.vx/720,s.vy/720,0.6,s.cid);if(--s.pierce<=0){s.dead=true;break}}
     }
   }
 }
 function updOrbit(){
-  const n=G.mods.orbit||0;if(!n)return;
+  const n=G.mods.orbit||0;if(!n||P.orbT<=0)return;
   const R=P.r+46;
   for(let i=0;i<n;i++){
     const a=G.t*4.2+i*TAU/n,x=P.x+Math.cos(a)*R,y=P.y+Math.sin(a)*R;
     gQuery(x,y,50,QE);
-    for(const e of QE){if(e.dead||e.orbCd>0)continue;if(Math.hypot(e.x-x,e.y-y)<e.r+14){e.orbCd=0.35;dmgE(e,2+G.gear*0.5,'orbit',Math.cos(a+1.57),Math.sin(a+1.57),0.8);burst(x,y,'#ffd27a',3,200,0.25)}}
+    for(const e of QE){if(e.dead||e.orbCd>0)continue;if(Math.hypot(e.x-x,e.y-y)<e.r+14){e.orbCd=0.35;dmgE(e,2+G.gear*0.5,'orbit',Math.cos(a+1.57),Math.sin(a+1.57),0.8,P.dashCid);burst(x,y,'#ffd27a',3,200,0.25)}}
   }
 }
 function updTrails(dt){
@@ -789,7 +795,7 @@ function tryDash(a){
   if(auto)a=autoAim();
   a=assist(a,auto||touchDev?0.85:0.55);
   if(!G.od)P.charges--;
-  P.dashA=a;P.dashT=S.dashDur;P.dashHit.clear();P.dashKills=0;P.inv=Math.max(P.inv,S.dashDur+0.06);P.face=a;
+  P.dashA=a;P.dashT=S.dashDur;P.orbT=S.dashDur+0.6;P.dashCid=++G.cidN;G.dashCids.add(P.dashCid);if(G.dashCids.size>4000)G.dashCids.clear();P.dashHit.clear();P.dashKills=0;P.inv=Math.max(P.inv,S.dashDur+0.06);P.face=a;
   G.dashes++;sfx.dash();shake(0.06);
   const c=heatRGB(G.od?1:G.drive/100),cs=`rgb(${c})`;
   for(let i=0;i<8;i++)part(P.x,P.y,-Math.cos(a)*rnd(100,400)+rnd(-90,90),-Math.sin(a)*rnd(100,400)+rnd(-90,90),rnd(0.2,0.4),2.5,cs,0,5);
@@ -825,7 +831,7 @@ function updPlayer(dt){
   if(joy.id!==null){const dx=joy.x-joy.ox,dy=joy.y-joy.oy,l=Math.hypot(dx,dy);if(l>6){const m=Math.min(1,l/50);mx+=dx/l*m;my+=dy/l*m}}
   const ml=Math.hypot(mx,my);if(ml>1){mx/=ml;my/=ml}
   P.mx=mx;P.my=my;
-  P.inv=Math.max(0,P.inv-dt);P.refundFx-=dt;P.emptyFx-=dt;
+  P.inv=Math.max(0,P.inv-dt);P.refundFx-=dt;P.emptyFx-=dt;P.orbT=Math.max(0,P.orbT-dt);
   if(P.overheat>0){P.overheat=Math.max(0,P.overheat-dt);if(Math.random()<0.6)part(P.x+rnd(-P.r,P.r),P.y+rnd(-P.r,P.r),rnd(-25,25),rnd(-110,-50),rnd(0.35,0.7),rnd(2,4),'#ff6a40',1,1)}
   P.r=lerp(P.r,S.radius,1-Math.exp(-dt*8));
   if(P.charges<S.maxCharges){P.re+=dt;if(P.re>=S.recharge){P.re=0;P.charges++}}else P.re=0;
@@ -1032,12 +1038,13 @@ function render(rdt){
     if(P.emptyFx>0){ctx.strokeStyle=`rgba(255,60,60,${P.emptyFx*2})`;ctx.beginPath();ctx.arc(P.x,P.y,R+5,0,TAU);ctx.stroke()}
     ctx.lineCap='butt';
     ctx.globalCompositeOperation='lighter';
-    const on=G.mods.orbit||0;
+    const on=G.mods.orbit||0;ctx.globalAlpha=P.orbT>0?1:0.25;
     for(let i=0;i<on;i++){
       const a=G.t*4.2+i*TAU/on,Rr=pr+46,x=P.x+Math.cos(a)*Rr,y=P.y+Math.sin(a)*Rr;
       ctx.strokeStyle='#ffd27a';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(x-Math.cos(a+1.57)*12,y-Math.sin(a+1.57)*12);ctx.lineTo(x+Math.cos(a+1.57)*12,y+Math.sin(a+1.57)*12);ctx.stroke();
       ctx.fillStyle='rgba(255,200,120,.25)';ctx.beginPath();ctx.arc(x,y,14,0,TAU);ctx.fill();
     }
+    ctx.globalAlpha=1;
   }
   // shards
   ctx.strokeStyle='#ffc070';ctx.lineWidth=3;ctx.beginPath();
