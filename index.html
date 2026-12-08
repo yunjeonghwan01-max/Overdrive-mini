@@ -234,7 +234,8 @@ function musTick(){
 }
 
 // ================= data =================
-const ARENA=1500;
+const ARENA=2250; // map x1.5
+const SWARM_MUL=1.5; // enemy volume x1.5
 const E={
   swarm:{r:9,hp:1,spd:150,col:'#3ad1ff',xp:1,drive:3,score:10,shape:'tri',cost:1},
   grunt:{r:13,hp:2,spd:108,col:'#5b86ff',xp:1,drive:3.5,score:15,shape:'sq',cost:1.5},
@@ -317,7 +318,7 @@ const SPR={},SPRW={};
 for(const k in E){SPR[k]=mkSprite(E[k].shape,E[k].r,E[k].col,false);SPRW[k]=mkSprite(E[k].shape,E[k].r,E[k].col,true)}
 
 // floor decals: a permanent record of where you fought
-const DS=0.4,DEC=document.createElement('canvas');DEC.width=DEC.height=Math.round(ARENA*2*DS);
+const DS=0.3,DEC=document.createElement('canvas');DEC.width=DEC.height=Math.round(ARENA*2*DS);
 const dctx=DEC.getContext('2d');
 function decal(x,y,r,rgb,a,sp){
   const px=(x+ARENA)*DS,py=(y+ARENA)*DS;
@@ -351,7 +352,7 @@ let state='title',G=null,P=null;
 let enemies=[],bullets=[],shots=[],gems=[],parts=[],rings=[],fxq=[],marks=[],trails=[],bolts=[],ghosts=[],texts=[];
 const S={};
 const cam={x:0,y:0,z:1,s:1,sx:0,sy:0};
-let MAXP=touchDev?700:1400,MAXE=touchDev?260:380;
+let MAXP=touchDev?700:1400,MAXE=Math.round((touchDev?260:380)*SWARM_MUL);
 
 const needXP=l=>Math.round(7+(l-1)*6+Math.pow(l-1,1.6)*1.3);
 const floorD=()=>Math.min(G.odCount*8,32);
@@ -499,7 +500,7 @@ function spawnPoint(){
 }
 function director(dt){
   const t=G.t;
-  G.budget+=(2.2+t*0.065+G.gear*0.6+(G.od?3:0))*dt;
+  G.budget+=(2.2+t*0.065+G.gear*0.6+(G.od?3:0))*SWARM_MUL*dt;
   if(enemies.length+marks.length<MAXE){
     let guard=0;
     while(G.budget>=1&&guard++<12){
@@ -517,7 +518,7 @@ function director(dt){
   if(t>=G.nextBoss){G.nextBoss+=120;G.bossWarned=false;spawnBoss()}
 }
 function encircle(){
-  const n=Math.min(64,14+Math.floor(G.t*0.13)),R=360;
+  const n=Math.round(Math.min(64,14+Math.floor(G.t*0.13))*SWARM_MUL),R=360;
   for(let i=0;i<n;i++){
     const a=i/n*TAU,x=P.x+Math.cos(a)*R,y=P.y+Math.sin(a)*R;
     if(Math.hypot(x,y)>ARENA-30)continue;
