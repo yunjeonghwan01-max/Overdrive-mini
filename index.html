@@ -39,6 +39,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 .big:hover,.big:focus-visible{transform:scale(1.04);outline:none}
 .ghost{min-height:48px;padding:10px 22px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:transparent;font-weight:600}
 .ghost:hover,.ghost:focus-visible{border-color:var(--orange);outline:none}
+.exp{border:1px solid rgba(255,255,255,.12);border-radius:12px;margin:0 auto 20px;max-width:600px;padding:8px 14px 12px;text-align:left;display:grid;gap:8px}
+.exp legend{font:600 13px 'IBM Plex Sans KR',sans-serif;color:var(--orange);padding:0 6px}
+.exp label{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:#c4cad6;cursor:pointer}
+.exp input{flex:none;width:20px;height:20px;margin:2px 0 0;accent-color:var(--orange)}
+.exp b{color:var(--ink)}
 .best{margin:16px 0 0;color:var(--dim);font-size:14px}
 .best span{font:700 16px 'Chakra Petch',sans-serif;color:var(--amber)}
 h2{font:400 clamp(28px,5vw,40px)/1.05 'Black Han Sans',sans-serif;margin:0}
@@ -92,6 +97,11 @@ h2{font:400 clamp(28px,5vw,40px)/1.05 'Black Han Sans',sans-serif;margin:0}
     <li style="--c:var(--red)"><b>DRIVE 100% — OVERDRIVE.</b> 무적, 닿는 모든 것이 부서지고 체력이 회복된다. 이제 적들이 도망친다.</li>
   </ul>
   <p class="ctrl"><span class="pc">이동 <kbd>WASD</kbd> · 돌진 <kbd>클릭</kbd> / <kbd>Space</kbd> (마우스 방향) · 일시정지 <kbd>Esc</kbd></span><span class="mob">왼쪽 드래그: 이동 · 오른쪽 탭: 가까운 적에게 돌진 · 오른쪽 스와이프: 그 방향으로 돌진</span></p>
+  <fieldset class="exp"><legend>실험 규칙</legend>
+    <label><input type="checkbox" id="xHeat"><span><b>체력 = 열</b> 하트가 없다. 맞으면 기어가 하나 떨어지고, GEAR 0에서 맞으면 즉사.</span></label>
+    <label><input type="checkbox" id="xFrost"><span><b>추적자 '서리'</b> 죽일 수 없다. 식을수록 빨라지고, GEAR 0으로 식을 때마다 강해진다.</span></label>
+    <label><input type="checkbox" id="xOver"><span><b>과열</b> OVERDRIVE가 끝나면 2.5초 동안 느려지고 돌진할 수 없다.</span></label>
+  </fieldset>
   <button id="startBtn" class="big">시동 걸기</button>
   <p class="best">최고 기록 <span id="bestT">0</span></p>
 </div></div>
@@ -116,6 +126,7 @@ h2{font:400 clamp(28px,5vw,40px)/1.05 'Black Han Sans',sans-serif;margin:0}
   <canvas id="curve"></canvas>
   <p class="cap">이번 판의 DRIVE 온도 곡선 — 흰 구간이 OVERDRIVE</p>
   <dl class="stats" id="stats"></dl>
+  <p class="cap" id="expTag" style="text-align:center"></p>
   <div class="btns"><button id="againBtn" class="big">다시 달리기</button><button id="menuBtn" class="ghost">타이틀</button></div>
 </div></div>
 
@@ -151,6 +162,8 @@ const rgba=(c,a)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`;
 function hexRGB(h){const n=parseInt(h.slice(1),16);return[n>>16&255,n>>8&255,n&255]}
 
 let store={best:0,muted:false};
+const EXP={heat:true,frost:true,over:true};
+try{Object.assign(EXP,JSON.parse(localStorage.getItem('od.exp')||'{}'))}catch(e){}
 try{store.best=+localStorage.getItem('od.best')||0;store.muted=localStorage.getItem('od.mute')==='1'}catch(e){}
 function save(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 
@@ -279,7 +292,7 @@ const MODS=[
   {id:'core',nm:'과열 노심',max:3,w:0.8,ds:l=>`OVERDRIVE 지속 +${20*l}%, 점화 폭발 반경 +${30*l}%.`},
   {id:'heart',nm:'강철 심장',max:2,w:0.55,ds:()=>`최대 체력 +1, 체력 모두 회복.`}
 ];
-const HEAL={id:'heal',nm:'응급 냉각수',max:99,ds:()=>`체력 1 회복, 점수 +2,000.`};
+const HEAL={id:'heal',nm:'응급 냉각수',max:99,ds:()=>EXP.heat?`DRIVE +30, 점수 +2,000.`:`체력 1 회복, 점수 +2,000.`};
 const COMBO_CALL=[[20,'질주'],[50,'폭주'],[100,'섬멸'],[200,'지배'],[400,'신화']];
 const RANKS=[[500000,'SS','전장의 지배자'],[250000,'S','폭군'],[110000,'A','사냥꾼'],[45000,'B','투사'],[15000,'C','생존자'],[0,'D','사냥감']];
 
@@ -355,14 +368,18 @@ const cam={x:0,y:0,z:1,s:1,sx:0,sy:0};
 let MAXP=touchDev?700:1400,MAXE=Math.round((touchDev?260:380)*SWARM_MUL);
 
 const needXP=l=>Math.round(7+(l-1)*6+Math.pow(l-1,1.6)*1.3);
-const floorD=()=>Math.min(G.odCount*8,32);
+const floorD=()=>Math.max(Math.min(G.odCount*8,32),EXP.heat&&G.t<10?25:0);
+const lowHp=()=>EXP.heat?(!G.od&&G.drive<25):G.hp===1;
 
 function newGame(){
   G={t:0,score:0,kills:0,combo:0,comboT:0,comboPop:0,maxCombo:0,drive:0,gear:0,od:false,odT:0,odCount:0,
     level:1,xp:0,xpNeed:needXP(1),pendingLv:0,mods:{},hp:3,maxHp:3,idleT:0,cooling:false,budget:3,
     nextRing:20,nextBoss:120,bossWarned:false,bossN:0,boss:null,trauma:0,flash:0,flashC:'255,255,255',
-    hitstop:0,slow:1,slowT:0,hist:[],histT:0,chains:{},cidN:0,deathT:0,overShown:false,dashes:0};
-  P={x:0,y:0,vx:0,vy:0,r:13,face:0,mx:0,my:0,dashT:0,dashA:0,charges:2,re:0,dashHit:new Set(),dashKills:0,qT:0,qA:undefined,inv:1,refundFx:0,emptyFx:0};
+    hitstop:0,slow:1,slowT:0,hist:[],histT:0,chains:{},cidN:0,deathT:0,overShown:false,dashes:0,
+    frost:{on:false,x:0,y:0,lvl:0,stun:0,t:0,near:0,r:26}};
+  HEAL.nm=EXP.heat?'예비 연료':'응급 냉각수';
+  if(EXP.heat){G.drive=40;G.gear=1}
+  P={x:0,y:0,vx:0,vy:0,r:13,face:0,mx:0,my:0,dashT:0,dashA:0,charges:2,re:0,dashHit:new Set(),dashKills:0,qT:0,qA:undefined,inv:1,refundFx:0,emptyFx:0,overheat:0};
   enemies=[];bullets=[];shots=[];gems=[];parts=[];rings=[];fxq=[];marks=[];trails=[];bolts=[];ghosts=[];texts=[];
   dctx.clearRect(0,0,DEC.width,DEC.height);
   cam.x=0;cam.y=0;cam.z=1.15;
@@ -370,7 +387,7 @@ function newGame(){
 }
 function calcStats(){
   const g=G.gear,m=G.mods,od=G.od;
-  S.speed=250*(1+0.1*g+0.08*(m.reach||0))*(od?1.25:1);
+  S.speed=250*(1+0.1*g+0.08*(m.reach||0))*(od?1.25:1)*(P&&P.overheat>0?0.55:1);
   S.dashDist=200*(1+0.08*g+0.2*(m.reach||0))*(od?1.3:1);
   S.dashDur=0.13;
   S.maxCharges=2+(m.charge||0);
@@ -409,7 +426,7 @@ function killE(e,src,cid){
   }
   const mult=1+Math.min(G.combo,200)/20;
   G.score+=Math.round(d.score*mult);
-  const gain=0.62*d.drive*(src==='dash'||src==='body'?1.5:1)*S.gainMul*(1+Math.min(G.combo,60)*0.012)*(G.hp===1?1.3:1)/(1+0.3*G.odCount);
+  const gain=0.62*d.drive*(src==='dash'||src==='body'?1.5:1)*S.gainMul*(1+Math.min(G.combo,60)*0.012)*(lowHp()?1.3:1)/(1+0.3*G.odCount);
   if(G.od)G.drive=Math.min(100,G.drive+gain*0.3);else addDrive(gain);
   let v=d.xp;while(v>0){const gv=v>=5?5:1;v-=gv;gems.push({x:e.x+rnd(-8,8),y:e.y+rnd(-8,8),vx:rnd(-90,90),vy:rnd(-90,90),v:gv,t:0,born:G.t,pull:false,dead:false})}
   burst(e.x,e.y,d.col,d.boss?90:d.heavy?28:12,d.heavy?440:300);
@@ -453,21 +470,26 @@ function igniteOD(){
   sfx.od();
 }
 function endOD(){
-  G.od=false;G.drive=Math.max(floorD(),20);P.inv=Math.max(P.inv,1);
+  G.od=false;G.drive=Math.max(floorD(),EXP.heat?30:20);
   ring(P.x,P.y,P.r*4,P.r,0.5,'127,216,255',6);
-  if(G.odCount<=4)callout('COOL DOWN',`엔진 하한선 ${floorD()}% — 영구 강화`,'127,216,255',1.2);
+  if(EXP.over){P.overheat=2.5;P.inv=Math.max(P.inv,0.5);callout('과열','2.5초 감속 · 돌진 불가 — 버텨라','255,120,80',1.3)}
+  else{P.inv=Math.max(P.inv,1);if(G.odCount<=4)callout('COOL DOWN',`엔진 하한선 ${floorD()}% — 영구 강화`,'127,216,255',1.2)}
   sfx.odEnd();
 }
 function playerHit(){
   if(P.inv>0||G.od||P.dashT>0||state!=='play')return;
-  G.hp--;P.inv=1.5;G.hitstop=0.1;shake(1);G.flash=0.8;G.flashC='255,40,40';
-  G.drive=Math.max(floorD(),G.drive-22);G.combo=0;G.comboT=0;
+  P.inv=1.5;G.hitstop=0.1;shake(1);G.flash=0.8;G.flashC='255,40,40';G.combo=0;G.comboT=0;
+  let dead=false;
+  if(EXP.heat){
+    if(G.drive<25)dead=true;
+    else{const g=Math.min(3,Math.floor(G.drive/25));G.drive=g*25-12;callout('GEAR DOWN',g===1?'GEAR 0 — 다음 피격은 즉사':`GEAR ${g-1}로 추락`,'255,90,90',0.9)}
+  }else{G.hp--;G.drive=Math.max(floorD(),G.drive-22);dead=G.hp<=0}
   sfx.hurt();
   gQuery(P.x,P.y,200,QD);
   for(const e of QD){if(e.dead)continue;const dx=e.x-P.x,dy=e.y-P.y,d=Math.hypot(dx,dy)||1;if(d<200){const f=(1-d/200)*(e.d.heavy?300:950);e.kx+=dx/d*f;e.ky+=dy/d*f}}
   for(const b of bullets)if(Math.hypot(b.x-P.x,b.y-P.y)<170)b.dead=true;
   ring(P.x,P.y,10,200,0.4,'255,60,60',10);burst(P.x,P.y,'#ff4040',30,400);
-  if(G.hp<=0)die();
+  if(dead)die();
 }
 function die(){
   state='dead';G.deathT=0;G.slow=0.25;G.slowT=1.4;MU.on=false;
@@ -603,6 +625,38 @@ function updEnemies(dt){
     }
   }
 }
+function updFrost(dt){
+  if(!EXP.frost)return;
+  const F=G.frost;
+  if(!F.on){if(G.t>=12){F.on=true;const[x,y]=spawnPoint();F.x=x;F.y=y;callout('서리','죽일 수 없다 · 식을수록 빨라진다','170,225,255',1.8);sfx.warn()}return}
+  F.t+=dt;if(F.stun>0)F.stun-=dt;
+  F.r=26+Math.min(F.lvl,10)*3;
+  const dx=P.x-F.x,dy=P.y-F.y,d=Math.hypot(dx,dy)||1;
+  let sp;
+  if(G.od)sp=d<900?-380:0;
+  else if(F.stun>0)sp=-140;
+  else{sp=lerp(300,135,G.drive/100)+Math.min(F.lvl,10)*14+Math.min(G.t*0.2,60);if(d>1000)sp*=1.8}
+  F.x+=dx/d*sp*dt;F.y+=dy/d*sp*dt;
+  const fd=Math.hypot(F.x,F.y),fl=ARENA-F.r;if(fd>fl){F.x*=fl/fd;F.y*=fl/fd}
+  F.near=G.od?0:clamp(1-d/420,0,1);
+  if(Math.random()<0.6)part(F.x+rnd(-F.r,F.r),F.y+rnd(-F.r,F.r),rnd(-40,40),rnd(-40,40),rnd(0.5,0.9),rnd(2,4),'#cfefff',1,1);
+  if(F.near>0.15&&gate('frost',650))noise(0.5,0.06+0.14*F.near,'bandpass',3200,6500,3);
+  if(!G.od&&F.stun<=0&&d<F.r+P.r*0.8&&P.inv<=0&&P.dashT<=0){F.stun=1.6;playerHit()}
+}
+function drawFrost(now){
+  const F=G.frost;if(!EXP.frost||!F.on)return;
+  const R=F.r;
+  ctx.globalAlpha=G.od?0.45:(F.stun>0&&Math.floor(now*14)%2?0.5:1);
+  const g=ctx.createRadialGradient(F.x,F.y,R*0.3,F.x,F.y,R*3.2);g.addColorStop(0,'rgba(170,225,255,.45)');g.addColorStop(1,'rgba(170,225,255,0)');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(F.x,F.y,R*3.2,0,TAU);ctx.fill();
+  ctx.beginPath();
+  const n=14;for(let i=0;i<n*2;i++){const an=F.t*0.8+i*Math.PI/n,rr=i%2?R*0.62:R*(1.05+0.08*Math.sin(F.t*5+i)),x=F.x+Math.cos(an)*rr,y=F.y+Math.sin(an)*rr;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+  ctx.closePath();ctx.fillStyle='#e6f6ff';ctx.fill();ctx.strokeStyle='#8fd3ff';ctx.lineWidth=3;ctx.stroke();
+  ctx.fillStyle='#0b1a2a';ctx.beginPath();ctx.arc(F.x,F.y,R*0.38,0,TAU);ctx.fill();
+  const dx=P.x-F.x,dy=P.y-F.y,d=Math.hypot(dx,dy)||1;
+  ctx.fillStyle='#7fd8ff';ctx.beginPath();ctx.arc(F.x+dx/d*R*0.15,F.y+dy/d*R*0.15,R*0.16,0,TAU);ctx.fill();
+  ctx.globalAlpha=1;
+}
 function updMarks(dt){
   for(const m of marks){
     m.t-=dt;
@@ -713,6 +767,7 @@ function reqDash(a){
 }
 function tryDash(a){
   if(state!=='play'||P.dashT>0)return;
+  if(P.overheat>0&&!G.od){sfx.empty();P.emptyFx=0.35;return}
   if(!G.od&&P.charges<1){sfx.empty();P.emptyFx=0.35;return}
   const auto=(a===undefined||a===null);
   if(auto)a=autoAim();
@@ -755,6 +810,7 @@ function updPlayer(dt){
   const ml=Math.hypot(mx,my);if(ml>1){mx/=ml;my/=ml}
   P.mx=mx;P.my=my;
   P.inv=Math.max(0,P.inv-dt);P.refundFx-=dt;P.emptyFx-=dt;
+  if(P.overheat>0){P.overheat=Math.max(0,P.overheat-dt);if(Math.random()<0.6)part(P.x+rnd(-P.r,P.r),P.y+rnd(-P.r,P.r),rnd(-25,25),rnd(-110,-50),rnd(0.35,0.7),rnd(2,4),'#ff6a40',1,1)}
   P.r=lerp(P.r,S.radius,1-Math.exp(-dt*8));
   if(P.charges<S.maxCharges){P.re+=dt;if(P.re>=S.recharge){P.re=0;P.charges++}}else P.re=0;
   if(P.qT>0)P.qT-=dt;
@@ -790,12 +846,15 @@ function updDrive(dt){
     const sp=Math.hypot(P.vx,P.vy),still=sp<40&&P.dashT<=0;
     let dec=(3+clamp(G.idleT-1,0,3)*5)*S.decayMul;if(still)dec*=2;
     G.cooling=(G.idleT>1||still)&&G.drive>floorD()+0.5;
-    G.drive=Math.max(floorD(),G.drive-dec*dt);
+    if(EXP.frost&&G.frost.on)dec+=G.frost.near*6;
+    const fl=floorD();
+    G.drive=(EXP.heat&&G.drive<=fl)?Math.max(0,G.drive-dec*dt):Math.max(fl,G.drive-dec*dt);
   }
   const ng=G.od?3:G.drive>=75?3:G.drive>=50?2:G.drive>=25?1:0;
   if(ng!==G.gear){
     if(ng>G.gear){callout('GEAR '+ng,['','가속','과열','임계'][ng],'255,210,140',0.9);sfx.gear(true);ring(P.x,P.y,P.r,120,0.35,heatRGB(ng/3).join(','),6)}
     else sfx.gear(false);
+    if(ng===0&&EXP.frost&&G.frost.on){G.frost.lvl++;callout('서리 +1','식을 때마다 짙어진다','170,225,255',0.9)}
     G.gear=ng;
   }
   G.histT+=dt;if(G.histT>=0.5){G.histT=0;G.hist.push(G.od?-1:G.drive)}
@@ -825,7 +884,7 @@ function update(rdt){
   updPlayer(dt);
   if(state!=='play')return finish();
   director(dt);updMarks(dt);
-  updEnemies(dt);
+  updEnemies(dt);updFrost(dt);
   if(state!=='play')return finish();
   updBullets(dt);updShots(dt);updOrbit();updTrails(dt);updFx(dt);updGems(dt);
   updDrive(dt);updParts(dt);
@@ -918,6 +977,7 @@ function render(rdt){
     if(e.type==='volat'){const d=Math.hypot(P.x-e.x,P.y-e.y),f=d<220?22:7,p=Math.sin(e.t*f)*0.5+0.5;ctx.fillStyle=`rgba(240,255,170,${0.4+p*0.6})`;ctx.beginPath();ctx.arc(e.x,e.y,4+p*4,0,TAU);ctx.fill()}
     if((e.d.heavy||e.type==='split')&&e.hp<e.maxHp){ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(e.x,e.y,e.r+8,-Math.PI/2,-Math.PI/2+TAU*e.hp/e.maxHp);ctx.stroke()}
   }
+  drawFrost(now);
   ctx.globalCompositeOperation='lighter';
   // enemy bullets
   for(const b of bullets){ctx.fillStyle='rgba(255,70,150,.55)';ctx.beginPath();ctx.arc(b.x,b.y,b.r+4,0,TAU);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(b.x,b.y,b.r*0.5,0,TAU);ctx.fill()}
@@ -952,6 +1012,7 @@ function render(rdt){
       let f=G.od?1:i<P.charges?1:i===P.charges?P.re/S.recharge:0;
       if(f>0){ctx.strokeStyle=G.od?'#ffe9c0':i<P.charges?(P.refundFx>0?'#ffffff':`rgb(${hc})`):'rgba(255,255,255,.45)';ctx.beginPath();ctx.arc(P.x,P.y,R,a,a+span*f);ctx.stroke()}
     }
+    if(P.overheat>0){ctx.strokeStyle='rgba(255,100,60,.9)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(P.x,P.y,R+7,-Math.PI/2,-Math.PI/2+TAU*P.overheat/2.5);ctx.stroke();ctx.lineWidth=4}
     if(P.emptyFx>0){ctx.strokeStyle=`rgba(255,60,60,${P.emptyFx*2})`;ctx.beginPath();ctx.arc(P.x,P.y,R+5,0,TAU);ctx.stroke()}
     ctx.lineCap='butt';
     ctx.globalCompositeOperation='lighter';
@@ -985,11 +1046,12 @@ function drawVignette(heat,now){
   let c='20,40,80',a=0.55;
   if(G&&state!=='title'){
     if(G.od){c='255,90,20';a=0.35+0.1*Math.sin(now*8)}
-    else if(G.hp===1){c='255,20,30';a=0.45+0.2*Math.sin(now*6)}
+    else if(lowHp()){c='255,20,30';a=0.45+0.2*Math.sin(now*6)}
     else{const h=heatRGB(heat);c=heat<0.25?'20,40,80':`${h[0]*0.45|0},${h[1]*0.25|0},${h[2]*0.15|0}`;a=heat<0.25?0.5:0.38}
   }
   const g=ctx.createRadialGradient(W/2,H/2,r*0.45,W/2,H/2,r);g.addColorStop(0,`rgba(${c},0)`);g.addColorStop(1,`rgba(${c},${a})`);
   ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  if(G&&state!=='title'&&EXP.frost&&G.frost.near>0){const f=ctx.createRadialGradient(W/2,H/2,r*0.35,W/2,H/2,r);f.addColorStop(0,'rgba(160,215,255,0)');f.addColorStop(1,`rgba(160,215,255,${0.5*G.frost.near})`);ctx.fillStyle=f;ctx.fillRect(0,0,W,H)}
   if(G&&G.flash>0){ctx.fillStyle=`rgba(${G.flashC},${G.flash*0.55})`;ctx.fillRect(0,0,W,H)}
 }
 const fmt=n=>Math.floor(n).toLocaleString('en-US');
@@ -999,7 +1061,13 @@ function drawHUD(now){
   const hc=heatRGB(G.od?1:G.drive/100);
   ctx.textBaseline='alphabetic';
   // hearts
-  for(let i=0;i<G.maxHp;i++)heart(left+12+i*28,top+12,10,i<G.hp,G.hp===1?'#ff3b3b':'#ff6a5a');
+  if(EXP.heat){
+    const g=G.od?3:G.gear;
+    for(let i=0;i<3;i++){const x=left+10+i*24,y=top+12;ctx.beginPath();ctx.moveTo(x,y-9);ctx.lineTo(x+8,y-5);ctx.lineTo(x+8,y+2);ctx.lineTo(x,y+9);ctx.lineTo(x-8,y+2);ctx.lineTo(x-8,y-5);ctx.closePath();
+      if(i<g){ctx.fillStyle=G.od?'#fff0d0':`rgb(${hc})`;ctx.fill()}else{ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=2;ctx.stroke()}}
+    if(g===0&&Math.floor(now*4)%2===0){ctx.textAlign='left';ctx.font='700 13px "IBM Plex Sans KR",sans-serif';ctx.fillStyle='#ff4b4b';ctx.fillText('한 방에 사망',left+78,top+17)}
+  }else for(let i=0;i<G.maxHp;i++)heart(left+12+i*28,top+12,10,i<G.hp,G.hp===1?'#ff3b3b':'#ff6a5a');
+  if(EXP.frost&&G.frost.on){ctx.textAlign='left';ctx.font='700 13px "Chakra Petch",sans-serif';ctx.fillStyle='#9fdcff';ctx.fillText('서리 LV '+G.frost.lvl,left,top+66)}
   ctx.textAlign='left';ctx.fillStyle='#f3efe9';ctx.font='700 14px "Chakra Petch",sans-serif';
   ctx.fillText('LV '+G.level,left,top+46);
   ctx.fillStyle='rgba(255,255,255,.12)';ctx.fillRect(left+44,top+38,96,5);
@@ -1019,6 +1087,15 @@ function drawHUD(now){
       const x=W/2+Math.cos(a)*m,y=H/2+Math.sin(a)*m;
       ctx.fillStyle=`rgba(180,140,255,${0.6+0.4*Math.sin(now*8)})`;ctx.beginPath();
       ctx.moveTo(x+Math.cos(a)*14,y+Math.sin(a)*14);ctx.lineTo(x+Math.cos(a+2.4)*12,y+Math.sin(a+2.4)*12);ctx.lineTo(x+Math.cos(a-2.4)*12,y+Math.sin(a-2.4)*12);ctx.fill();
+    }
+  }
+  if(EXP.frost&&G.frost.on&&!G.od){
+    const F=G.frost,dx=F.x-cam.x,dy=F.y-cam.y,hw=W/2/cam.s,hh=H/2/cam.s;
+    if(Math.abs(dx)>hw-20||Math.abs(dy)>hh-20){
+      const a=Math.atan2(dy,dx),m=Math.min((W/2-28)/Math.abs(Math.cos(a)||1e-6),(H/2-28)/Math.abs(Math.sin(a)||1e-6)),x=W/2+Math.cos(a)*m,y=H/2+Math.sin(a)*m;
+      const s=clamp(1-(Math.hypot(F.x-P.x,F.y-P.y)-400)/1400,0.25,1),z=9+10*s;
+      ctx.globalAlpha=0.45+0.55*s*(0.7+0.3*Math.sin(now*10));ctx.fillStyle='#cdeeff';ctx.beginPath();
+      ctx.moveTo(x+Math.cos(a)*z,y+Math.sin(a)*z);ctx.lineTo(x+Math.cos(a+2.4)*z,y+Math.sin(a+2.4)*z);ctx.lineTo(x+Math.cos(a-2.4)*z,y+Math.sin(a-2.4)*z);ctx.fill();ctx.globalAlpha=1;
     }
   }
   // combo
@@ -1084,7 +1161,7 @@ function start(){
   MU.on=true;if(A.c)MU.next=A.c.currentTime+0.05;MU.step=0;last=performance.now();
 }
 function pickMods(){
-  const av=MODS.filter(m=>(G.mods[m.id]||0)<m.max).map(m=>({m,k:Math.random()**(1/m.w)}));
+  const av=MODS.filter(m=>(G.mods[m.id]||0)<m.max&&!(EXP.heat&&m.id==='heart')).map(m=>({m,k:Math.random()**(1/m.w)}));
   av.sort((a,b)=>b.k-a.k);
   const out=av.slice(0,3).map(o=>o.m);
   while(out.length<3)out.push(HEAL);
@@ -1103,7 +1180,7 @@ function openLevel(){
 function choose(i){
   if(state!=='levelup'||performance.now()-lvAt<300)return;
   const m=lvPicks[i];if(!m)return;
-  if(m.id==='heal'){G.hp=Math.min(G.maxHp,G.hp+1);G.score+=2000}
+  if(m.id==='heal'){if(EXP.heat)G.drive=Math.min(99,G.drive+30);else G.hp=Math.min(G.maxHp,G.hp+1);G.score+=2000}
   else{G.mods[m.id]=(G.mods[m.id]||0)+1;if(m.id==='heart'){G.maxHp++;G.hp=G.maxHp}}
   G.pendingLv--;sfx.pick();calcStats();
   if(G.pendingLv>0){openLevel();return}
@@ -1122,6 +1199,8 @@ function showOver(){
   $('#fScore').textContent=fmt(G.score);$('#nb').textContent=nb?'NEW BEST':`최고 기록 ${fmt(store.best)}`;
   const t=Math.floor(G.t);
   const st=[['생존',`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`],['처치',fmt(G.kills)],['최대 콤보',G.maxCombo],['오버드라이브',G.odCount],['레벨',G.level]];
+  const on=[EXP.heat&&'체력 = 열',EXP.frost&&`서리 (LV ${G.frost.lvl})`,EXP.over&&'과열'].filter(Boolean);
+  $('#expTag').textContent=on.length?'실험 규칙: '+on.join(' · '):'';
   $('#stats').innerHTML=st.map(s=>`<div><dt>${s[0]}</dt><dd>${s[1]}</dd></div>`).join('');
   $('#bestT').textContent=fmt(store.best);
   show('over');drawCurve();
@@ -1138,6 +1217,7 @@ function drawCurve(){
   hs.forEach((v,i)=>{if(v<0){const px=n>1?i/(n-1)*w:w;x.fillRect(px-Math.max(1,w/n/2),0,Math.max(2,w/n),6)}});
 }
 $('#startBtn').addEventListener('click',start);
+for(const[id,k]of[['#xHeat','heat'],['#xFrost','frost'],['#xOver','over']]){const el=$(id);el.checked=!!EXP[k];el.addEventListener('change',()=>{EXP[k]=el.checked;save('od.exp',JSON.stringify(EXP))})}
 $('#againBtn').addEventListener('click',start);
 $('#menuBtn').addEventListener('click',()=>{sfx.ui();state='title';G=null;show('title')});
 $('#resumeBtn').addEventListener('click',()=>setPause(false));
